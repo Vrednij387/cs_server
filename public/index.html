@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CS 1.6 Панель</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <script src="/app.js"></script>
+  <style>[x-cloak]{display:none!important}</style>
+</head>
+<body x-data="csPanel" x-cloak>
+
+  <!-- ========== ЛОГІН ========== -->
+  <template x-if="!authenticated">
+    <div class="login-wrapper">
+      <div class="login-box">
+        <div class="login-title">CS:PANEL</div>
+        <div class="login-subtitle">Панель керування сервером CS 1.6</div>
+        <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:-20px;margin-bottom:12px;">зроблено <a href="https://vrednij.cat" target="_blank" style="color:var(--accent);text-decoration:none;">Vrednij.cat</a></div>
+        <div x-show="loginError" class="login-error" x-text="loginError"></div>
+        <form @submit.prevent="login">
+          <div class="form-group">
+            <label class="form-label">Пароль</label>
+            <input type="password" class="input" x-model="password" placeholder="Введіть пароль панелі" autofocus>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;" :disabled="loginLoading">
+            <span x-show="!loginLoading">Увійти</span>
+            <span x-show="loginLoading" class="loading-spinner"></span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </template>
+
+  <!-- ========== ГОЛОВНИЙ ДОДАТОК ========== -->
+  <template x-if="authenticated">
+    <div class="app-layout">
+
+      <button class="mobile-menu-btn" @click="sidebarOpen = !sidebarOpen">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      </button>
+      <div class="sidebar-overlay" :class="{ open: sidebarOpen }" @click="sidebarOpen = false"></div>
+
+      <!-- ===== БІЧНА ПАНЕЛЬ ===== -->
+      <aside class="sidebar" :class="{ open: sidebarOpen }">
+        <div class="sidebar-header">
+          <div class="sidebar-logo">CS:PANEL<span>Керування сервером</span></div>
+        </div>
+        <nav class="sidebar-nav">
+          <div class="nav-item" :class="{ active: currentTab === 'dashboard' }" @click="switchTab('dashboard')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            Головна
+          </div>
+          <div class="nav-item" :class="{ active: currentTab === 'players' }" @click="switchTab('players')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Гравці
+          </div>
+          <div class="nav-item" :class="{ active: currentTab === 'maps' }" @click="switchTab('maps')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+            Карти
+          </div>
+          <div class="nav-item" :class="{ active: currentTab === 'stats' }" @click="switchTab('stats')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+            Статистика
+          </div>
+          <div class="nav-item" :class="{ active: currentTab === 'console' }" @click="switchTab('console')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            Консоль
+          </div>
+          <div class="nav-item" :class="{ active: currentTab === 'funmodes' }" @click="switchTab('funmodes')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Фан-режими
+          </div>
+        </nav>
+        <div class="sidebar-footer">
+          <div class="server-indicator">
+            <div class="status-dot" :class="{ online: server.online }"></div>
+            <span x-text="server.online ? 'СЕРВЕР ОНЛАЙН' : 'СЕРВЕР ОФЛАЙН'" :style="{ color: server.online ? 'var(--accent)' : 'var(--danger)' }"></span>
+          </div>
+          <div style="margin-top:12px;">
+            <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;" @click="logout">Вийти</button>
+          </div>
+          <div style="margin-top:10px;text-align:center;font-size:10px;color:var(--text-muted);">
+            зроблено <a href="https://vrednij.cat" target="_blank" style="color:var(--accent);text-decoration:none;">Vrednij.cat</a>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ===== ОСНОВНИЙ КОНТЕНТ ===== -->
+      <main class="main-content">
+
+        <!-- ==================== ГОЛОВНА ==================== -->
+        <div x-show="currentTab === 'dashboard'">
+          <div class="page-header">
+            <h1 class="page-title">Головна</h1>
+            <p class="page-subtitle"><span x-text="server.hostname || 'CS 1.6 Сервер'"></span> <span x-show="server.server_ip" style="color:var(--text-muted);font-size:12px;font-family:'Share Tech Mono',monospace;">— <span x-text="server.server_ip"></span></span></p>
+          </div>
+
+          <!-- Картки статусу -->
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-icon" :class="server.online ? 'green' : 'red'">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+              </div>
+              <div>
+                <div class="stat-value" x-text="server.online ? 'ОНЛАЙН' : 'ОФЛАЙН'" :style="{ color: server.online ? 'var(--accent)' : 'var(--danger)', fontSize: '18px' }"></div>
+                <div class="stat-label" x-text="server.uptime || 'Статус сервісу'"></div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon blue">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+              </div>
+              <div>
+                <div class="stat-value"><span x-text="server.players_count"></span><span style="color:var(--text-muted);font-size:14px;">/<span x-text="server.max_players"></span></span></div>
+                <div class="stat-label">Гравців онлайн</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon orange">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg>
+              </div>
+              <div>
+                <div class="stat-value" style="font-size:16px;" x-text="server.map || '—'"></div>
+                <div class="stat-label">Поточна карта</div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon" :class="server.rcon_connected ? 'green' : 'red'">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+              </div>
+              <div>
+                <div class="stat-value" style="font-size:16px;" x-text="server.rcon_connected ? 'ПІДКЛЮЧЕНО' : 'ВІДКЛЮЧЕНО'" :style="{ color: server.rcon_connected ? 'var(--accent)' : 'var(--danger)' }"></div>
+                <div class="stat-label" x-text="server.server_ip || 'Статус RCON'"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Керування сервером -->
+          <div style="margin-bottom:16px;">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Керування сервером</span>
+                <button class="btn btn-ghost btn-sm" @click="openSettings()" title="Налаштування">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  Налаштування
+                </button>
+              </div>
+              <div class="action-buttons" style="margin-bottom:16px;">
+                <button class="btn btn-primary" :disabled="serverLoading || server.online" @click="serverAction('start')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  Запуск
+                </button>
+                <button class="btn btn-danger" :disabled="serverLoading || !server.online" @click="serverAction('stop')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                  Зупинка
+                </button>
+                <button class="btn btn-ghost" :disabled="serverLoading" @click="serverAction('restart')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  Перезапуск
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Гравці + Активність -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Гравці онлайн</span>
+                <span class="badge badge-green" x-text="server.players_count + ' онлайн'"></span>
+              </div>
+              <template x-if="players.length === 0">
+                <div class="empty-state">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                  <p>Немає гравців онлайн</p>
+                </div>
+              </template>
+              <template x-if="players.length > 0">
+                <div class="table-wrapper">
+                  <table>
+                    <thead><tr><th>Ім'я</th><th>Фраги</th><th>Пінг</th><th></th></tr></thead>
+                    <tbody>
+                      <template x-for="p in players.slice(0, 10)" :key="p.id">
+                        <tr>
+                          <td x-text="p.name" style="color:var(--text-primary);"></td>
+                          <td x-text="p.frags"></td>
+                          <td x-text="p.ping + 'мс'"></td>
+                          <td><button class="btn-icon" @click="kickPlayer(p)" title="Кікнути"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></button></td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                  <template x-if="players.length > 10">
+                    <div style="text-align:center;padding:8px;">
+                      <button class="btn btn-ghost btn-sm" @click="switchTab('players')">Всі гравці: <span x-text="players.length"></span></button>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><span class="card-title">Остання активність</span></div>
+              <template x-if="recentActions.length === 0">
+                <div class="empty-state" style="padding:20px;"><p>Поки що дій немає</p></div>
+              </template>
+              <template x-if="recentActions.length > 0">
+                <div style="max-height:280px;overflow-y:auto;">
+                  <template x-for="(a, i) in recentActions" :key="i">
+                    <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;">
+                      <span style="color:var(--text-secondary);" x-text="a.text"></span>
+                      <span style="color:var(--text-muted);font-size:11px;font-family:'Share Tech Mono',monospace;" x-text="a.time"></span>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== ГРАВЦІ ==================== -->
+        <div x-show="currentTab === 'players'">
+          <div class="page-header">
+            <h1 class="page-title">Гравці</h1>
+            <p class="page-subtitle">Керування гравцями та банами</p>
+          </div>
+
+          <div class="card" style="margin-bottom:16px;">
+            <div class="card-header">
+              <span class="card-title">Гравці онлайн</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" class="input" x-model="playerSearch" placeholder="Пошук за ім'ям або SteamID..." style="width:240px;padding:5px 10px;font-size:12px;">
+                <button class="btn btn-ghost btn-sm" @click="fetchPlayers">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  Оновити
+                </button>
+              </div>
+            </div>
+
+            <template x-if="filteredPlayers.length === 0 && players.length === 0">
+              <div class="empty-state"><p>Немає гравців онлайн</p></div>
+            </template>
+            <template x-if="filteredPlayers.length === 0 && players.length > 0">
+              <div class="empty-state"><p>Нікого не знайдено за вашим запитом</p></div>
+            </template>
+            <template x-if="filteredPlayers.length > 0">
+              <div class="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="cursor:pointer;" @click="toggleSort('id')">#<span x-text="sortIcon('id')"></span></th>
+                      <th style="cursor:pointer;" @click="toggleSort('name')">Ім'я<span x-text="sortIcon('name')"></span></th>
+                      <th style="cursor:pointer;" @click="toggleSort('steamid')">SteamID<span x-text="sortIcon('steamid')"></span></th>
+                      <th style="cursor:pointer;" @click="toggleSort('frags')">Фраги<span x-text="sortIcon('frags')"></span></th>
+                      <th style="cursor:pointer;" @click="toggleSort('ping')">Пінг<span x-text="sortIcon('ping')"></span></th>
+                      <th>Час</th>
+                      <th>Дії</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="p in filteredPlayers" :key="p.id">
+                      <tr>
+                        <td x-text="p.id"></td>
+                        <td x-text="p.name" style="color:var(--text-primary);font-weight:500;"></td>
+                        <td><span class="mono" x-text="p.steamid"></span></td>
+                        <td x-text="p.frags"></td>
+                        <td>
+                          <span :style="{ color: p.ping > 100 ? 'var(--danger)' : p.ping > 60 ? 'var(--warning)' : 'var(--accent)' }" x-text="p.ping + 'мс'"></span>
+                        </td>
+                        <td x-text="p.time"></td>
+                        <td>
+                          <div class="action-buttons">
+                            <button class="btn btn-ghost btn-sm" @click="kickPlayer(p)">Кік</button>
+                            <button class="btn btn-danger btn-sm" @click="openBanModal(p)">Бан</button>
+                            <button class="btn btn-ghost btn-sm" @click="mutePlayer(p)">Мут</button>
+                          </div>
+                        </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </div>
+
+          <!-- Список банів -->
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Список банів</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="badge badge-red" x-text="bans.length + ' активних'"></span>
+                <button class="btn btn-ghost btn-sm" @click="showManualBanModal = true">+ Ручний бан</button>
+              </div>
+            </div>
+            <template x-if="bans.length === 0">
+              <div class="empty-state"><p>Немає активних банів</p></div>
+            </template>
+            <template x-if="bans.length > 0">
+              <div class="table-wrapper">
+                <table>
+                  <thead>
+                    <tr><th>Ім'я</th><th>SteamID</th><th>Причина</th><th>Тривалість</th><th>Залишилось</th><th>Дії</th></tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="b in bans" :key="b.id">
+                      <tr>
+                        <td x-text="b.name || '—'" style="color:var(--text-primary);"></td>
+                        <td><span class="mono" x-text="b.steamid"></span></td>
+                        <td x-text="b.reason || '—'"></td>
+                        <td x-text="formatDuration(b.duration)"></td>
+                        <td><span class="badge" :class="b.expires_at === 0 ? 'badge-red' : 'badge-orange'" x-text="formatBanExpiry(b)"></span></td>
+                        <td><button class="btn btn-ghost btn-sm" @click="removeBan(b.steamid)">Розбанити</button></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- МОДАЛКА БАНУ (з гравця) -->
+        <template x-if="showBanModal">
+          <div class="modal-overlay" @click.self="showBanModal = false">
+            <div class="modal">
+              <h3 class="modal-title">Забанити гравця: <span x-text="banForm.name" style="color:var(--danger);"></span></h3>
+              <div class="form-group">
+                <label class="form-label">SteamID</label>
+                <input type="text" class="input input-mono" x-model="banForm.steamid" readonly>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Причина</label>
+                <input type="text" class="input" x-model="banForm.reason" placeholder="Чітерство, токсичність тощо...">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Тривалість</label>
+                <div class="action-buttons" style="margin-bottom:8px;">
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': banForm.duration === 30 }" @click="banForm.duration = 30">30 хв</button>
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': banForm.duration === 60 }" @click="banForm.duration = 60">1 год</button>
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': banForm.duration === 1440 }" @click="banForm.duration = 1440">1 день</button>
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': banForm.duration === 10080 }" @click="banForm.duration = 10080">7 днів</button>
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': banForm.duration === 0 }" @click="banForm.duration = 0">Назавжди</button>
+                </div>
+                <input type="number" class="input" x-model.number="banForm.duration" min="0" placeholder="Хвилини (0 = назавжди)">
+              </div>
+              <div class="modal-actions">
+                <button class="btn btn-ghost" @click="showBanModal = false">Скасувати</button>
+                <button class="btn btn-danger" @click="submitBan">Забанити</button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- МОДАЛКА РУЧНОГО БАНУ -->
+        <template x-if="showManualBanModal">
+          <div class="modal-overlay" @click.self="showManualBanModal = false">
+            <div class="modal">
+              <h3 class="modal-title">Ручний бан за SteamID</h3>
+              <div class="form-group">
+                <label class="form-label">SteamID</label>
+                <input type="text" class="input input-mono" x-model="manualBanForm.steamid" placeholder="STEAM_0:1:12345">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Нікнейм (необов'язково)</label>
+                <input type="text" class="input" x-model="manualBanForm.name" placeholder="Нікнейм">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Причина</label>
+                <input type="text" class="input" x-model="manualBanForm.reason" placeholder="Причина бану...">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Тривалість (хвилини, 0 = назавжди)</label>
+                <div class="action-buttons" style="margin-bottom:8px;">
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': manualBanForm.duration === 1440 }" @click="manualBanForm.duration = 1440">1 день</button>
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': manualBanForm.duration === 10080 }" @click="manualBanForm.duration = 10080">7 днів</button>
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': manualBanForm.duration === 43200 }" @click="manualBanForm.duration = 43200">30 днів</button>
+                  <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': manualBanForm.duration === 0 }" @click="manualBanForm.duration = 0">Назавжди</button>
+                </div>
+                <input type="number" class="input" x-model.number="manualBanForm.duration" min="0">
+              </div>
+              <div class="modal-actions">
+                <button class="btn btn-ghost" @click="showManualBanModal = false">Скасувати</button>
+                <button class="btn btn-danger" @click="submitManualBan" :disabled="!manualBanForm.steamid.trim()">Забанити</button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- ==================== КАРТИ ==================== -->
+        <div x-show="currentTab === 'maps'">
+          <div class="page-header">
+            <h1 class="page-title">Карти</h1>
+            <p class="page-subtitle">Зміна карт та голосування</p>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:16px;">
+            <div class="card">
+              <div class="card-header"><span class="card-title">Поточна карта</span></div>
+              <div style="font-family:'Share Tech Mono',monospace;font-size:24px;color:var(--accent);margin-bottom:8px;" x-text="server.map || '—'"></div>
+              <div style="font-size:12px;color:var(--text-muted);" x-text="server.players_count + '/' + server.max_players + ' гравців'"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><span class="card-title">Голосування</span></div>
+              <template x-if="!voteStatus || !voteStatus.active">
+                <div>
+                  <p style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">Почніть голосування, щоб гравці обрали карту</p>
+                  <button class="btn btn-primary" @click="showVoteModal = true">Почати голосування</button>
+                </div>
+              </template>
+              <template x-if="voteStatus && voteStatus.active">
+                <div>
+                  <p style="font-size:13px;color:var(--warning);margin-bottom:8px;font-weight:500;">Голосування триває!</p>
+                  <template x-for="r in voteStatus.results" :key="r.map">
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:13px;">
+                      <span class="mono" x-text="r.map"></span>
+                      <span class="badge badge-green" x-text="r.votes + ' голосів'"></span>
+                    </div>
+                  </template>
+                  <button class="btn btn-danger btn-sm" style="margin-top:12px;" @click="endVote">Завершити зараз</button>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Доступні карти</span>
+              <span class="badge badge-blue" x-text="filteredMaps.length + '/' + maps.length + ' карт'"></span>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center;">
+              <input type="text" class="input" x-model="mapFilter" placeholder="Пошук карт..." style="width:220px;">
+              <template x-for="cat in mapCategories" :key="cat">
+                <button class="btn btn-sm" :class="mapCategory === cat ? 'btn-primary' : 'btn-ghost'" @click="mapCategory = cat" x-text="mapCategoryLabel(cat)"></button>
+              </template>
+            </div>
+            <div class="map-grid">
+              <template x-for="m in filteredMaps" :key="getMapName(m)">
+                <div class="map-item"
+                     :class="{ active: server.map === getMapName(m), 'not-installed': m.installed === false }"
+                     @click="m.installed === false ? toast('Карта не встановлена на сервері', 'error') : changeMap(m)"
+                     :style="m.installed === false ? 'opacity:0.4;' : ''">
+                  <span x-text="getMapName(m)"></span>
+                  <span x-show="m.installed === false" style="font-size:9px;color:var(--text-muted);display:block;">не встановлена</span>
+                </div>
+              </template>
+            </div>
+            <template x-if="filteredMaps.length === 0">
+              <div class="empty-state"><p>Карт не знайдено</p></div>
+            </template>
+          </div>
+        </div>
+
+        <!-- МОДАЛКА ГОЛОСУВАННЯ -->
+        <template x-if="showVoteModal">
+          <div class="modal-overlay" @click.self="showVoteModal = false">
+            <div class="modal">
+              <h3 class="modal-title">Почати голосування</h3>
+              <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">Оберіть 2-5 карт. Гравці побачать варіанти в чаті.</p>
+              <div style="max-height:300px;overflow-y:auto;">
+                <template x-for="m in maps" :key="getMapName(m)">
+                  <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;cursor:pointer;border-radius:4px;"
+                       :style="{ background: voteMaps.includes(getMapName(m)) ? 'var(--accent-bg)' : 'transparent' }"
+                       @click="toggleVoteMap(getMapName(m))">
+                    <div style="width:16px;height:16px;border:2px solid var(--border-light);border-radius:3px;display:flex;align-items:center;justify-content:center;"
+                         :style="{ borderColor: voteMaps.includes(getMapName(m)) ? 'var(--accent)' : 'var(--border-light)', background: voteMaps.includes(getMapName(m)) ? 'var(--accent)' : 'transparent' }">
+                      <template x-if="voteMaps.includes(getMapName(m))">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                      </template>
+                    </div>
+                    <span class="mono" style="font-size:13px;" x-text="getMapName(m)"></span>
+                  </div>
+                </template>
+              </div>
+              <div class="modal-actions">
+                <span style="font-size:12px;color:var(--text-muted);margin-right:auto;" x-text="voteMaps.length + '/5 обрано'"></span>
+                <button class="btn btn-ghost" @click="showVoteModal = false; voteMaps = [];">Скасувати</button>
+                <button class="btn btn-primary" @click="startVote" :disabled="voteMaps.length < 2">Почати</button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- ==================== СТАТИСТИКА ==================== -->
+        <div x-show="currentTab === 'stats'">
+          <div class="page-header">
+            <h1 class="page-title">Статистика</h1>
+            <p class="page-subtitle">Рейтинг гравців та активність сервера</p>
+          </div>
+
+          <div class="card" style="margin-bottom:16px;">
+            <div class="card-header">
+              <span class="card-title">Історія онлайну</span>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="badge badge-orange" x-text="'Пік: ' + peakPlayers"></span>
+                <button class="btn btn-sm" :class="statsRange === 1 ? 'btn-primary' : 'btn-ghost'" @click="changeStatsRange(1)">1г</button>
+                <button class="btn btn-sm" :class="statsRange === 6 ? 'btn-primary' : 'btn-ghost'" @click="changeStatsRange(6)">6г</button>
+                <button class="btn btn-sm" :class="statsRange === 24 ? 'btn-primary' : 'btn-ghost'" @click="changeStatsRange(24)">24г</button>
+                <button class="btn btn-sm" :class="statsRange === 168 ? 'btn-primary' : 'btn-ghost'" @click="changeStatsRange(168)">7д</button>
+              </div>
+            </div>
+            <div class="chart-container">
+              <canvas id="onlineChart"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Топ гравців</span>
+              <input type="text" class="input" x-model="statsPlayerSearch" placeholder="Пошук гравців..." style="width:200px;padding:5px 10px;font-size:12px;">
+            </div>
+            <template x-if="filteredTopPlayers.length === 0">
+              <div class="empty-state"><p>Даних про гравців ще немає</p></div>
+            </template>
+            <template x-if="filteredTopPlayers.length > 0">
+              <div class="table-wrapper">
+                <table>
+                  <thead>
+                    <tr><th>#</th><th>Ім'я</th><th>SteamID</th><th>Фраги</th><th>Смерті</th><th>K/D</th><th>Сесії</th><th>Востаннє</th></tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="(p, i) in filteredTopPlayers" :key="p.steamid">
+                      <tr>
+                        <td x-text="i + 1" style="color:var(--accent);font-weight:600;"></td>
+                        <td x-text="p.name" style="color:var(--text-primary);font-weight:500;"></td>
+                        <td><span class="mono" style="font-size:11px;" x-text="p.steamid"></span></td>
+                        <td x-text="p.frags"></td>
+                        <td x-text="p.deaths"></td>
+                        <td><span class="badge" :class="p.kd >= 1 ? 'badge-green' : 'badge-red'" x-text="p.kd"></span></td>
+                        <td x-text="p.sessions"></td>
+                        <td x-text="formatTime(p.last_seen)" style="font-size:12px;"></td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- ==================== КОНСОЛЬ ==================== -->
+        <div x-show="currentTab === 'console'">
+          <div class="page-header">
+            <h1 class="page-title">Консоль</h1>
+            <p class="page-subtitle">
+              Логи сервера та RCON команди
+              <span class="badge" :class="consoleConnected ? 'badge-green' : 'badge-red'" x-text="consoleConnected ? 'Підключено' : 'Відключено'" style="margin-left:8px;"></span>
+            </p>
+          </div>
+
+          <div class="card" style="margin-bottom:12px;">
+            <div class="card-header"><span class="card-title">Швидкі команди</span></div>
+            <div class="action-buttons">
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('status')">status</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('stats')">stats</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('mp_restartgame 1')">рестарт раунду</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('sv_gravity 800')">гравітація 800</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('mp_freezetime 0')">без заморозки</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('mp_roundtime 5')">раунд 5хв</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('mp_startmoney 16000')">макс гроші</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('mp_autoteambalance 1')">авто баланс</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('mp_friendlyfire 0')">FF вимк</button>
+              <button class="btn btn-ghost btn-sm" @click="sendQuickConsoleCmd('sv_alltalk 1')">alltalk увімк</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Вивід</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input type="text" class="input" x-model="consoleFilter" placeholder="Фільтр виводу..." style="width:180px;padding:4px 8px;font-size:12px;">
+                <button class="btn btn-ghost btn-sm" @click="clearConsole" title="Очистити">Очистити</button>
+              </div>
+            </div>
+            <div class="console-output" id="consoleOutput">
+              <template x-for="(line, i) in filteredConsoleLines" :key="i">
+                <div class="console-line" :class="line.type">
+                  <span style="color:var(--text-muted);margin-right:8px;" x-text="line.time"></span>
+                  <span x-text="line.text"></span>
+                </div>
+              </template>
+              <template x-if="filteredConsoleLines.length === 0">
+                <div style="color:var(--text-muted);">Очікування виводу логів...</div>
+              </template>
+            </div>
+            <div class="console-input-row">
+              <input type="text" class="input input-mono" x-model="consoleCommand"
+                     @keydown.enter="sendCommand"
+                     @keydown.up="consoleKeyHandler($event)"
+                     @keydown.down="consoleKeyHandler($event)"
+                     placeholder="Введіть RCON команду... (Стрілки вгору/вниз — історія)">
+              <button class="btn btn-primary" @click="sendCommand">Надіслати</button>
+              <button class="btn btn-ghost" @click="sendChatMessage" title="Надіслати як повідомлення в чат">Чат</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== ФАН-РЕЖИМИ ==================== -->
+        <div x-show="currentTab === 'funmodes'">
+          <div class="page-header">
+            <h1 class="page-title">Фан-режими</h1>
+            <p class="page-subtitle">
+              Швидкі пресети ігрових режимів
+              <template x-if="funStatus && funStatus.active">
+                <span class="badge badge-orange" x-text="'Активний: ' + funStatus.active" style="margin-left:8px;"></span>
+              </template>
+            </p>
+          </div>
+
+          <template x-if="funStatus && funStatus.active">
+            <div class="card" style="margin-bottom:16px;border-color:var(--accent-border);background:var(--accent-bg);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                  <div style="font-size:14px;color:var(--accent);font-weight:600;">
+                    Активний: <span style="text-transform:uppercase;" x-text="funStatus.active"></span>
+                  </div>
+                  <template x-if="funStatus.autoRestart">
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;" x-text="'Раунд ' + funStatus.autoRestart.current + ' / ' + funStatus.autoRestart.target"></div>
+                  </template>
+                </div>
+                <button class="btn btn-danger btn-sm" @click="resetFunModes">Скинути</button>
+              </div>
+            </div>
+          </template>
+
+          <div class="fun-grid" style="margin-bottom:16px;">
+            <div class="fun-card" :class="{ active: funStatus?.active === 'awp' }" @click="activateFunMode('awp')">
+              <div class="fun-card-title">Тільки AWP</div>
+              <div class="fun-card-desc">Макс гроші, AWP кожен раунд, рестарт гри</div>
+            </div>
+            <div class="fun-card" :class="{ active: funStatus?.active === 'knife' }" @click="activateFunMode('knife')">
+              <div class="fun-card-title">Ножовий раунд</div>
+              <div class="fun-card-desc">$0 грошей, без закупки — тільки ножі</div>
+            </div>
+            <div class="fun-card" :class="{ active: funStatus?.active === 'pistol' }" @click="activateFunMode('pistol')">
+              <div class="fun-card-title">Пістолетний раунд</div>
+              <div class="fun-card-desc">$800 старт, коротка закупка — тільки пістолети</div>
+            </div>
+            <div class="fun-card" :class="{ active: funStatus?.active === 'random' }" @click="activateFunMode('random')">
+              <div class="fun-card-title">Випадкова зброя</div>
+              <div class="fun-card-desc">Всім гравцям видається рандомна зброя</div>
+            </div>
+            <div class="fun-card" :class="{ active: funStatus?.active === 'lms' }" @click="activateFunMode('lms')">
+              <div class="fun-card-title">Останній виживший</div>
+              <div class="fun-card-desc">Дружній вогонь УВІМК — останній живий виграє</div>
+            </div>
+            <div class="fun-card disabled" style="opacity: 0.4; pointer-events: none; cursor: not-allowed;">
+              <div class="fun-card-title">Тільки хедшоти</div>
+              <div class="fun-card-desc">Тільки хедшоти наносять шкоду (потрібен плагін)</div>
+              <div style="font-size: 10px; color: var(--text-muted); margin-top: 6px;">Незабаром</div>
+            </div>
+            <div class="fun-card" :class="{ active: funStatus?.active === 'turbo' }" @click="openFunConfig('turbo')">
+              <div class="fun-card-title">Турбо режим</div>
+              <div class="fun-card-desc">Швидкі раунди, без заморозки, макс гроші</div>
+            </div>
+            <div class="fun-card" :class="{ active: funStatus?.active === 'autorestart' }" @click="openFunConfig('autorestart')">
+              <div class="fun-card-title">Авто-рестарт</div>
+              <div class="fun-card-desc">Автоматичний рестарт гри кожні N раундів</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><span class="card-title">Керування</span></div>
+            <div class="action-buttons">
+              <button class="btn btn-danger" @click="resetFunModes">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                Скинути все
+              </button>
+              <button class="btn btn-ghost" @click="fetchFunStatus">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                Оновити статус
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- МОДАЛКА КОНФІГУ ФАН-РЕЖИМУ -->
+        <template x-if="showFunConfigModal">
+          <div class="modal-overlay" @click.self="showFunConfigModal = false; pendingFunMode = null;">
+            <div class="modal">
+              <h3 class="modal-title" x-text="pendingFunMode === 'autorestart' ? 'Налаштування авто-рестарту' : 'Налаштування турбо-режиму'"></h3>
+              <template x-if="pendingFunMode === 'autorestart'">
+                <div>
+                  <div class="form-group">
+                    <label class="form-label">Рестарт після N раундів</label>
+                    <input type="number" class="input" x-model.number="funConfig.autorestartRounds" min="1" max="100">
+                  </div>
+                  <div class="action-buttons" style="margin-bottom:12px;">
+                    <button class="btn btn-ghost btn-sm" :class="{'btn-primary': funConfig.autorestartRounds === 5}" @click="funConfig.autorestartRounds = 5">5</button>
+                    <button class="btn btn-ghost btn-sm" :class="{'btn-primary': funConfig.autorestartRounds === 10}" @click="funConfig.autorestartRounds = 10">10</button>
+                    <button class="btn btn-ghost btn-sm" :class="{'btn-primary': funConfig.autorestartRounds === 15}" @click="funConfig.autorestartRounds = 15">15</button>
+                    <button class="btn btn-ghost btn-sm" :class="{'btn-primary': funConfig.autorestartRounds === 30}" @click="funConfig.autorestartRounds = 30">30</button>
+                  </div>
+                </div>
+              </template>
+              <template x-if="pendingFunMode === 'turbo'">
+                <div>
+                  <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">Турбо: 1 хвилина на раунд, без заморозки, $16000 стартових грошей, миттєва закупка.</p>
+                </div>
+              </template>
+              <div class="modal-actions">
+                <button class="btn btn-ghost" @click="showFunConfigModal = false; pendingFunMode = null;">Скасувати</button>
+                <button class="btn btn-primary" @click="activateFunMode(pendingFunMode)">Активувати</button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- МОДАЛКА НАЛАШТУВАНЬ СЕРВЕРА -->
+        <template x-if="showSettingsModal">
+          <div class="modal-overlay" @click.self="showSettingsModal = false">
+            <div class="modal">
+              <h3 class="modal-title">Налаштування сервера</h3>
+              <p style="font-size:12px;color:var(--text-muted);margin-bottom:16px;">Зміни застосовуються через RCON. Залиште порожнім, щоб пропустити.</p>
+              <div class="form-group">
+                <label class="form-label">Назва сервера</label>
+                <input type="text" class="input" x-model="serverSettings.hostname" :placeholder="server.hostname || 'Назва сервера'">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Пароль сервера (порожнє = без пароля)</label>
+                <input type="text" class="input input-mono" x-model="serverSettings.password" placeholder="sv_password">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Макс. гравців</label>
+                <input type="number" class="input" x-model="serverSettings.maxplayers" min="2" max="32" :placeholder="server.max_players || '32'">
+              </div>
+              <div class="modal-actions">
+                <button class="btn btn-ghost" @click="showSettingsModal = false" :disabled="settingsLoading">Скасувати</button>
+                <button class="btn btn-primary" @click="applyServerSettings" :disabled="settingsLoading">
+                  <span x-show="!settingsLoading">Застосувати</span>
+                  <span x-show="settingsLoading" style="display:flex;align-items:center;gap:6px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation:spin 1s linear infinite;"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                    Застосування...
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+      </main>
+
+      <!-- МОБІЛЬНА НАВІГАЦІЯ -->
+      <div class="mobile-nav">
+        <div class="mobile-nav-item" :class="{ active: currentTab === 'dashboard' }" @click="switchTab('dashboard')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          Головна
+        </div>
+        <div class="mobile-nav-item" :class="{ active: currentTab === 'players' }" @click="switchTab('players')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+          Гравці
+        </div>
+        <div class="mobile-nav-item" :class="{ active: currentTab === 'console' }" @click="switchTab('console')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Консоль
+        </div>
+        <div class="mobile-nav-item" :class="{ active: currentTab === 'maps' }" @click="switchTab('maps')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg>
+          Карти
+        </div>
+        <div class="mobile-nav-item" :class="{ active: currentTab === 'funmodes' }" @click="switchTab('funmodes')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          Фан
+        </div>
+      </div>
+
+    </div>
+  </template>
+
+  <!-- ТОСТИ -->
+  <div class="toast-container">
+    <template x-for="t in toasts" :key="t.id">
+      <div class="toast" :class="[t.type, t.leaving ? 'leaving' : '']">
+        <template x-if="t.type === 'success'">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        </template>
+        <template x-if="t.type === 'error'">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+        </template>
+        <span x-text="t.message"></span>
+      </div>
+    </template>
+  </div>
+
+</body>
+</html>
